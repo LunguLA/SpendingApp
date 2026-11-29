@@ -30,7 +30,7 @@ SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enab
 
 - `raw_rows` keeps each original row as a JSON object; `row_key` = row hash + `:` + occurrence in its file.
 - `transactions` has one row per raw row, **including excluded ones** (`excluded_reason`, NULL = counted), and `transactions.id = raw_rows.id` so ids survive rebuilds. `legacy_id` is the v0 id used by `rules.json` overrides.
-- Enrichment tables (planned for `002`, see the ADR) are disposable: each step deletes and rewrites only its own rows. User decisions must never live only in derived tables.
+- Enrichment tables (`002`, `003`, see the ADR) are disposable: each step deletes and rewrites only its own rows. User decisions must never live only in derived tables.
 
 ## Importers and `finex import`
 
@@ -48,7 +48,10 @@ SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enab
 - `exchanges`: v0 `pair_exchanges` + `attach_rates` → `links` (kind `exchange`, from = the leg money left), `fx_rates` (realised, EUR→RON, pairs ≥ 1 EUR only), `conversions` (every counted row; nearest rate in time, ties go to the earlier rate as in `merge_asof`). The float arithmetic copies v0 step by step, so EUR amounts are bit-identical. Only EUR and RON are supported; anything else is an error.
 - `classify`: v0 `Classifier` plus the label passes in v0 `build()` (merchant edits on transfers, overrides by `legacy_id`, people roles) → `classifications`, with `rule` saying what decided each row.
 
-Parity (`tests/test_parity.py`, helper `tests/legacy_reference.py`): runs the unmodified v0 `build()` on the fixture and snapshots its rows when it calls `housing_contributions`, i.e. before step-5 matching. Every column must equal that snapshot exactly. Against v0's final ledger, only rows that step-5 matching rewrites (reimbursement_matched, housing_contribution, settlement) may differ.
+- `periods` (rules periods → `periods`, `period_members`; by Started Date, a later overlapping period wins), `trips` (v0 `detect_trips` → `trips`, `trip_members`: `trip_id` is the detected trip used for matching, `trip_name` what the row shows; `overrides.<id>.trip` changes only the name, as in v0), `housing` (flatmate rent contributions → `links` kind `housing`), `reimbursements` (v0 `match_reimbursements` → `links` kind `reimbursement`; `overrides.<id>.match_to` forces or, if empty, forbids a match), `deposits` (new: refunds paired with deposits by merchant or `match_to` → `links` kind `deposit`), `recurring` (v0 `recurring_view` → `recurring`, `recurring_members`), `tags` (new: `travel` for rows showing a trip, `one-off` for categories in `excluded_from_daily_spending` + `excluded_from_monthly_spending`, manual `rules.tags.<id> = {"add": [...], "remove": [...]}`).
+- Matching steps never rewrite `classifications`. The `ledger` view (migration `003`) combines them: a housing link → `housing_contribution` / `Housing – rent`, a reimbursement link → `reimbursement_matched` with the covered expense's category, any other `reimbursement` → `settlement`; plus `reimbursed_eur`, `cost_eur`, `net_cost_eur`, period, trip and `matched_to`. Read the final ledger from this view, not from `classifications`.
+
+Parity (`tests/test_parity.py`, helper `tests/legacy_reference.py`): runs the unmodified v0 `build()` and snapshots its rows when it calls `housing_contributions` (labels after classification) and its final `ledger_df`, trips and recurring list. Every counted row must equal both exactly (sums of several reimbursements within 1e-9), on the fixture and with synthetic overrides (forced matches, trip renames). The same comparison on the real data (local only) also gives 0 differences.
 
 ## Running the v0 script
 

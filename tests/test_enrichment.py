@@ -23,7 +23,14 @@ from finance_explorer.importing import LEDGER_FILE, import_file
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "revolut_sample.csv"
 RULES_PATH = ROOT / "tests" / "fixtures" / "rules.json"
-DERIVED = ("transactions", "links", "fx_rates", "conversions", "classifications")
+DERIVED = (
+    "transactions", "links", "fx_rates", "conversions", "classifications", "periods", "period_members", "trips",
+    "trip_members", "recurring", "recurring_members", "tags",
+)  # fmt: skip
+ALL_STEPS = [
+    "normalise", "exchanges", "classify", "periods", "trips", "housing", "reimbursements", "deposits", "recurring",
+    "tags",
+]  # fmt: skip
 
 
 def rules() -> dict[str, Any]:
@@ -32,6 +39,8 @@ def rules() -> dict[str, Any]:
 
 
 def dump(conn: sqlite3.Connection, table: str) -> list[tuple[Any, ...]]:
+    if table == "links":  # link ids are not stable when one step rewrites its links; the content is
+        return conn.execute("SELECT kind, from_id, to_id, amount_eur, step FROM links ORDER BY 1, 2, 3").fetchall()
     return conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
 
 
@@ -57,14 +66,18 @@ def fake(name: str, *deps: str) -> Step:
 
 
 def test_steps_run_in_dependency_order() -> None:
-    assert [s.name for s in ordered(STEPS)] == ["normalise", "exchanges", "classify"]
+    assert [s.name for s in ordered(STEPS)] == ALL_STEPS
     steps = [fake("c", "b"), fake("b", "a"), fake("a"), fake("d", "a")]
     assert [s.name for s in ordered(steps)] == ["a", "b", "c", "d"]
 
 
 def test_one_step_runs_with_everything_downstream() -> None:
-    assert [s.name for s in plan(STEPS, "normalise")] == ["normalise", "exchanges", "classify"]
-    assert [s.name for s in plan(STEPS, "classify")] == ["classify"]
+    assert [s.name for s in plan(STEPS, "normalise")] == ALL_STEPS
+    assert [s.name for s in plan(STEPS, "classify")] == [
+        "classify", "trips", "housing", "reimbursements", "deposits", "recurring", "tags",
+    ]  # fmt: skip
+    assert [s.name for s in plan(STEPS, "periods")] == ["periods", "trips", "reimbursements", "tags"]
+    assert [s.name for s in plan(STEPS, "recurring")] == ["recurring"]
     steps = [fake("a"), fake("b", "a"), fake("c", "b"), fake("d", "a")]
     assert [s.name for s in plan(steps, "b")] == ["b", "c"]
 
@@ -84,7 +97,7 @@ def test_bad_step_graphs_are_rejected(steps: list[Step], message: str) -> None:
 
 def test_unknown_step_name_is_rejected() -> None:
     with pytest.raises(StepError, match="no step called"):
-        plan(STEPS, "trips")
+        plan(STEPS, "no-such-step")
 
 
 # ---------------------------------------------------------------- rebuild guarantees
@@ -99,11 +112,17 @@ def test_rebuild_twice_gives_identical_tables(ledger: sqlite3.Connection) -> Non
 def test_a_step_rewrites_only_its_own_outputs(ledger: sqlite3.Connection) -> None:
     rebuild(ledger, rules())
     before = {t: dump(ledger, t) for t in (*DERIVED, "raw_rows", "imports", "accounts")}
-    ledger.execute("UPDATE classifications SET category = 'tampered'")
+    ledger.execute("UPDATE recurring SET total_eur = -1")
+    ledger.execute("UPDATE links SET amount_eur = -1 WHERE kind = 'housing'")
     ledger.commit()
-    runs = rebuild(ledger, rules(), only="classify")
-    assert [r.name for r in runs] == ["classify"]
-    assert {t: dump(ledger, t) for t in before} == before  # classify restored, nothing else touched
+    runs = rebuild(ledger, rules(), only="recurring")
+    assert [r.name for r in runs] == ["recurring"]
+    after = {t: dump(ledger, t) for t in before}
+    assert after["recurring"] == before["recurring"]  # recurring restored ...
+    assert after["links"] != before["links"]  # ... the housing links it does not own are left alone
+    runs = rebuild(ledger, rules(), only="housing")
+    assert [r.name for r in runs] == ["housing", "reimbursements", "tags"]
+    assert {t: dump(ledger, t) for t in before} == before
 
 
 def test_a_failing_step_changes_nothing(ledger: sqlite3.Connection) -> None:
@@ -234,3 +253,81 @@ def test_finex_rebuild(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert capsys.readouterr().out.startswith("classify:")
     assert main(["rebuild", *data, "--rules", str(tmp_path / "none.json")]) == 1
     assert "cannot read rules" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- step 5: periods, deposits, tags
+def ledger_value(conn: sqlite3.Connection, col: str, legacy_id: str) -> Any:
+    return conn.execute(f"SELECT {col} FROM ledger WHERE legacy_id = ?", (legacy_id,)).fetchone()[0]
+
+
+def test_overlapping_periods_the_later_one_wins(ledger: sqlite3.Connection) -> None:
+    r = rules()
+    first = r["periods"][0]
+    r["periods"].append({"name": "Overlap", "start": first["start"], "end": first["start"], "home": None})
+    rebuild(ledger, r)
+    day = first["start"]
+    on_day = ledger.execute("SELECT DISTINCT period FROM ledger WHERE substr(started_at, 1, 10) = ?", (day,))
+    assert {p for (p,) in on_day} <= {"Overlap"}
+    assert ledger.execute("SELECT count(*) FROM ledger WHERE period IS NULL").fetchone() == (0,)
+
+
+def test_tags_from_trips_categories_and_rules(ledger: sqlite3.Connection) -> None:
+    rebuild(ledger, rules())
+    travel = ledger.execute("SELECT count(*) FROM ledger WHERE trip IS NOT NULL").fetchone()[0]
+    assert ledger.execute("SELECT count(*) FROM tags WHERE tag = 'travel'").fetchone() == (travel,)
+    one_off_cats = {*rules()["excluded_from_daily_spending"], *rules()["excluded_from_monthly_spending"]}
+    tagged = {c for (c,) in ledger.execute(
+        "SELECT DISTINCT l.category FROM tags g JOIN ledger l ON l.id = g.transaction_id WHERE g.tag = 'one-off'"
+    )}  # fmt: skip
+    assert tagged and tagged <= one_off_cats
+
+    trip_row, other = (r for (r,) in ledger.execute("SELECT legacy_id FROM ledger WHERE trip IS NOT NULL LIMIT 2"))
+    r = rules()
+    r["tags"] = {trip_row: {"remove": ["travel"]}, other: {"add": ["shared-with-eleni", "one-off"]}}
+    rebuild(ledger, r, only="tags")
+    tags = {(lid, tag, src) for lid, tag, src in ledger.execute(
+        "SELECT t.legacy_id, g.tag, g.source FROM tags g JOIN transactions t ON t.id = g.transaction_id"
+    )}  # fmt: skip
+    assert not any(lid == trip_row and tag == "travel" for lid, tag, _ in tags)
+    assert {(other, "shared-with-eleni", "rule"), (other, "one-off", "rule"), (other, "travel", "trip")} <= tags
+
+    r["tags"] = {other: ["travel"]}
+    with pytest.raises(StepError, match="must look like"):
+        rebuild(ledger, r, only="tags")
+
+
+def test_deposits_pair_with_their_refunds(ledger: sqlite3.Connection) -> None:
+    # the fixture has deposits paid but none returned: label two incoming rows as returned deposits
+    rebuild(ledger, rules())
+    paid = ledger.execute(
+        "SELECT legacy_id, merchant FROM ledger WHERE category = 'Deposits' AND cost_eur > 0 ORDER BY started_at"
+    ).fetchall()
+    incoming = [r for (r,) in ledger.execute(
+        "SELECT legacy_id FROM ledger WHERE flow = 'income' ORDER BY started_at DESC LIMIT 2"
+    )]  # fmt: skip
+    assert len(paid) >= 2 and len(incoming) == 2
+    r = rules()
+    r["overrides"] = {
+        incoming[0]: {"category": "Deposits", "match_to": paid[0][0]},  # forced pair
+        incoming[1]: {"category": "Deposits", "match_to": ""},  # forced: unpaired
+    }
+    runs = {x.name: x.summary for x in rebuild(ledger, r)}
+    assert runs["deposits"] == f"{len(paid)} paid, 2 returned, 1 paired"
+    links = ledger.execute(
+        "SELECT f.legacy_id, t.legacy_id, l.amount_eur > 0 FROM links l JOIN transactions f ON f.id = l.from_id"
+        " JOIN transactions t ON t.id = l.to_id WHERE l.kind = 'deposit'"
+    ).fetchall()
+    assert links == [(incoming[0], paid[0][0], 1)]
+
+
+def test_ledger_view_nets_reimbursements(ledger: sqlite3.Connection) -> None:
+    rebuild(ledger, rules())
+    covered = ledger.execute(
+        "SELECT l.cost_eur, l.reimbursed_eur, l.net_cost_eur FROM ledger l WHERE l.reimbursed_eur > 0"
+    ).fetchall()
+    assert covered
+    assert all(abs(cost - got - net) < 1e-9 for cost, got, net in covered)
+    total_links = ledger.execute(
+        "SELECT sum(amount_eur) FROM links WHERE kind IN ('housing', 'reimbursement')"
+    ).fetchone()[0]
+    assert abs(sum(got for _, got, _ in covered) - total_links) < 1e-9

@@ -4,7 +4,10 @@
 
 - ``before_matching``: the labels right after classification, overrides and people roles, taken
   when v0 calls ``housing_contributions``. This is the state the M0 step-4 steps reproduce.
-- ``final``: v0's ledger output, after housing and reimbursement matching (ported in step 5).
+- ``final``: v0's ledger rows after housing and reimbursement matching, with period, trip,
+  match and net-cost columns;
+
+plus v0's trips, recurring payments, deposits list, exclusions and number of exchange pairs.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ FIXTURE = ROOT / "tests" / "fixtures" / "revolut_sample.csv"
 FIXTURE_RULES = ROOT / "tests" / "fixtures" / "rules.json"
 LABELS = ("flow", "category", "merchant", "description", "person", "role", "income_type", "place", "suggestion")
 MONEY = ("rate", "amount_eur", "fee_eur", "net_eur")
+FINAL = ("period", "home", "trip_id", "trip", "matched_to", "match_kind", "cost_eur", "reimbursed_eur", "net_cost_eur")
 
 
 def load_legacy() -> ModuleType:
@@ -51,18 +55,31 @@ def run_legacy(csv_path: Path = FIXTURE, rules_path: Path = FIXTURE_RULES) -> di
     legacy = load_legacy()  # a private copy of the module, so patching it changes nothing else
     rules = json.loads(rules_path.read_text(encoding="utf-8"))
     snapshot: dict[str, dict[str, Any]] = {}
-    original = legacy.housing_contributions
+    trips: list[dict[str, Any]] = []
+    original_housing, original_trips = legacy.housing_contributions, legacy.detect_trips
 
     def capture(df: Any, rules: Any) -> Any:
         snapshot.update(_rows(df, LABELS + MONEY))
-        return original(df, rules)
+        return original_housing(df, rules)
+
+    def capture_trips(df: Any, rules: Any) -> Any:
+        out = original_trips(df, rules)
+        for t in out.to_dict("records") if len(out) else []:
+            trips.append({"id": t["id"], "name": t["name"], "default_name": t["default_name"], "key": t["key"],
+                          "country": _value(t["country"]), "start_date": f"{t['start']:%Y-%m-%d}",
+                          "end_date": f"{t['end']:%Y-%m-%d}", "days": int(t["days"])})  # fmt: skip
+        return out
 
     legacy.housing_contributions = capture
+    legacy.detect_trips = capture_trips
     data = legacy.build(csv_path, rules)
     df = data["ledger_df"]
     return {
         "before_matching": snapshot,
-        "final": _rows(df, (*LABELS, *MONEY, "match_kind")),
+        "final": _rows(df, (*LABELS, *MONEY, *FINAL)),
+        "trips": trips,
+        "recurring": data["recurring"],
+        "deposits": data["deposits"],
         "exclusions": {k: v for k, v in data["checks"]["exclusions"].items() if v},
         "exchange_pairs": data["checks"]["exchange_pairs"],
     }

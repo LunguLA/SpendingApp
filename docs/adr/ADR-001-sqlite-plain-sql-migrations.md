@@ -40,7 +40,7 @@ Two rules make rebuilds safe:
 
 ### Enrichment tables
 
-These are added when the code that fills them is ported, so their columns follow the real code instead of a guess. `002_enrichment.sql` (step 4) created `links`, `fx_rates`, `conversions` and `classifications`; the trip and tag tables follow in `003` with step 5. Rows that refer to a transaction use `ON DELETE CASCADE`, because `normalise` rewrites `transactions` and every later step runs again after it.
+These are added when the code that fills them is ported, so their columns follow the real code instead of a guess. `002_enrichment.sql` (step 4) created `links`, `fx_rates`, `conversions` and `classifications`; `003_periods_trips_tags.sql` (step 5) added `periods`, `period_members`, `trips`, `trip_members`, `recurring`, `recurring_members`, `tags` and the `ledger` view. Rows that refer to a transaction use `ON DELETE CASCADE`, because `normalise` rewrites `transactions` and every later step runs again after it.
 
 | Table | Step | Contents |
 |---|---|---|

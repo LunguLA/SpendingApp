@@ -13,10 +13,28 @@ from dataclasses import dataclass
 
 from finance_explorer.enrichment.base import Rules, Step, StepError
 from finance_explorer.enrichment.classify import Classify
+from finance_explorer.enrichment.deposits import Deposits
 from finance_explorer.enrichment.exchanges import Exchanges
+from finance_explorer.enrichment.housing import Housing
 from finance_explorer.enrichment.normalise import Normalise
+from finance_explorer.enrichment.periods import Periods
+from finance_explorer.enrichment.recurring import Recurring
+from finance_explorer.enrichment.reimbursements import Reimbursements
+from finance_explorer.enrichment.tags import Tags
+from finance_explorer.enrichment.trips import Trips
 
-STEPS: list[Step] = [Normalise(), Exchanges(), Classify()]
+STEPS: list[Step] = [
+    Normalise(),
+    Exchanges(),
+    Classify(),
+    Periods(),
+    Trips(),
+    Housing(),
+    Reimbursements(),
+    Deposits(),
+    Recurring(),
+    Tags(),
+]
 
 
 def ordered(steps: Sequence[Step]) -> list[Step]:
