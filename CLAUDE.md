@@ -11,7 +11,7 @@ This is the start of **Finance explorer**, a local-first personal finance app. R
 - `data/ledger.csv` — real ledger output. **Real bank data: never commit, copy into code/tests, or send anywhere.**
 - `docs/Finance explorer — requirements.docx` — the requirements (source of truth during design). When coding starts it is to be exported to `docs/requirements.md`, and from then on that copy is read and updated in the repo.
 
-Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script into the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`src/finance_explorer/cli.py`, argparse) has subcommands `import`, `rebuild`, `report`, `check`. Never modify `legacy/`: it is the reference implementation that parity tests compare against.
+Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script into the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`src/finance_explorer/cli.py`, argparse) has subcommands `import`, `rebuild` (working), `report`, `check` (not yet). Never modify `legacy/`: it is the reference implementation that parity tests compare against.
 
 ## Commands
 
@@ -38,7 +38,17 @@ SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enab
 
 - `importers/base.py`: the `Importer` interface (`detect`, `parse` → `RawRow`s with original strings, `default_accounts`, `account_for`, `clean`), plus `row_hash` and `with_occurrence`. Add a bank by writing an importer and listing it in `importers.IMPORTERS` (DAT-07).
 - `importers/revolut.py` ports v0 `load_csv`. The row hash is computed over the 10 columns in canonical order, so the `row_key` prefix equals the v0 row id (`legacy_id`). Text repair (`repair_text`, DAT-06) happens in `clean`, never in `raw_rows`. Accounts: `EUR/RON Current/Savings` (bank `revolut`) are created on first import.
-- v0 drops exact duplicate rows (an "Exact duplicate" exclusion); the importer keeps them (`:2`, `:3`), so `normalise` must exclude them to match v0.
+- v0 drops exact duplicate rows; the importer keeps them (`:2`, `:3`) and `normalise` excludes them as "Exact duplicate".
+
+## Enrichment steps and `finex rebuild`
+
+`finex rebuild [--step NAME] [--rules legacy/rules.json] [--data-dir data]` runs the steps in `enrichment.STEPS` in dependency order, all in one transaction (a failure changes nothing). `--step NAME` runs that step plus everything downstream of it. A `Step` (`enrichment/base.py`) has `name`, `depends_on`, `outputs` and `run(conn, rules)`, which first deletes its own outputs and then rewrites them (ENR-12); it never commits and never touches another step's rows. Derived rows cascade-delete with their transaction.
+
+- `normalise`: raw_rows → transactions via `Importer.normalise` (`Movement`). Exclusion reasons use v0's exact labels, first match wins: Exact duplicate, Reverted / not charged, Before the move (the label hard-codes `pre-2022-08-11`, as v0 does), Internal move (Savings account or `patterns.internal`). Dates must be ISO; an Excel re-save (`31-05-23 3:13`) is rejected with the file and row.
+- `exchanges`: v0 `pair_exchanges` + `attach_rates` → `links` (kind `exchange`, from = the leg money left), `fx_rates` (realised, EUR→RON, pairs ≥ 1 EUR only), `conversions` (every counted row; nearest rate in time, ties go to the earlier rate as in `merge_asof`). The float arithmetic copies v0 step by step, so EUR amounts are bit-identical. Only EUR and RON are supported; anything else is an error.
+- `classify`: v0 `Classifier` plus the label passes in v0 `build()` (merchant edits on transfers, overrides by `legacy_id`, people roles) → `classifications`, with `rule` saying what decided each row.
+
+Parity (`tests/test_parity.py`, helper `tests/legacy_reference.py`): runs the unmodified v0 `build()` on the fixture and snapshots its rows when it calls `housing_contributions`, i.e. before step-5 matching. Every column must equal that snapshot exactly. Against v0's final ledger, only rows that step-5 matching rewrites (reimbursement_matched, housing_contribution, settlement) may differ.
 
 ## Running the v0 script
 

@@ -13,9 +13,12 @@ from finance_explorer.importers.base import (
     AccountType,
     Importer,
     ImportFileError,
+    Movement,
     RawRow,
+    parse_timestamp,
     repair_text,
     row_hash,
+    to_minor,
     with_occurrence,
 )
 
@@ -84,6 +87,21 @@ class RevolutImporter(Importer):
         for c in TEXT_COLUMNS:
             out[c] = repair_text(out[c])
         return out
+
+    def normalise(self, data: Mapping[str, str]) -> Movement:
+        d = self.clean(data)
+        return Movement(
+            account=self.account_for(d),
+            type=d["Type"],
+            started_at=parse_timestamp(d["Started Date"]),
+            completed_at=parse_timestamp(d["Completed Date"]) if d["Completed Date"].strip() else None,
+            amount_minor=to_minor(d["Amount"]),
+            fee_minor=to_minor(d["Fee"]) if d["Fee"].strip() else 0,  # v0: a missing fee is 0
+            balance_minor=to_minor(d["Balance"]) if d["Balance"].strip() else None,
+            currency=d["Currency"],
+            description=d["Description"],
+            state=d["State"],
+        )
 
     def _account(self, product: str, currency: str) -> AccountSpec:
         return AccountSpec(bank=self.bank, name=f"{currency} {product}", type=PRODUCTS[product], currency=currency)

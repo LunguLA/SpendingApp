@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from finance_explorer import __version__
 from finance_explorer.db import MigrationError, connect, migrate
+from finance_explorer.enrichment import STEPS, StepError, rebuild
 from finance_explorer.importers import ImportFileError
 from finance_explorer.importing import LEDGER_FILE, import_file
 
 DEFAULT_DATA_DIR = Path("data")
+DEFAULT_RULES = Path("legacy/rules.json")  # where v0 keeps it; private, git-ignored
 
 
 def _not_implemented(args: argparse.Namespace) -> int:
@@ -49,6 +52,33 @@ def _import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _rebuild(args: argparse.Namespace) -> int:
+    data_dir: Path = args.data_dir
+    rules_path: Path = args.rules
+    ledger = data_dir / LEDGER_FILE
+    if not ledger.is_file():
+        print(f"finex rebuild: no ledger at {ledger}; run finex import first", file=sys.stderr)
+        return 1
+    try:
+        rules = json.loads(rules_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"finex rebuild: cannot read rules {rules_path}: {exc}", file=sys.stderr)
+        return 1
+    try:
+        conn = connect(ledger)
+        try:
+            migrate(conn)
+            runs = rebuild(conn, rules, only=args.step)
+        finally:
+            conn.close()
+    except (StepError, MigrationError) as exc:
+        print(f"finex rebuild: {exc}; nothing was changed", file=sys.stderr)
+        return 1
+    for run in runs:
+        print(f"{run.name}: {run.summary}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="finex",
@@ -69,7 +99,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "rebuild", parents=[common], help="recreate every derived result from the kept files and the rules (DAT-04)"
     )
-    p.set_defaults(func=_not_implemented)
+    p.add_argument(
+        "--step", choices=[s.name for s in STEPS],
+        help="run only this enrichment step and the steps that depend on it",
+    )  # fmt: skip
+    p.add_argument("--rules", type=Path, default=DEFAULT_RULES, help=f"the rules file (default: {DEFAULT_RULES})")
+    p.set_defaults(func=_rebuild)
 
     p = sub.add_parser("report", parents=[common], help="write the HTML report from the ledger")
     p.set_defaults(func=_not_implemented)

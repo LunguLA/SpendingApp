@@ -8,10 +8,13 @@ step, :meth:`Importer.clean`, applied when rows are normalised into transactions
 from __future__ import annotations
 
 import hashlib
+import re
 from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -39,6 +42,44 @@ class RawRow:
     line_no: int  # 1-based line in the file, the header being line 1
     row_key: str  # row hash + ":" + occurrence number of that hash within the file
     data: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Movement:
+    """A raw row read into typed fields: what ``normalise`` writes to ``transactions``."""
+
+    account: AccountSpec
+    type: str
+    started_at: str  # ISO "YYYY-MM-DD HH:MM:SS"
+    completed_at: str | None
+    amount_minor: int  # signed cents: negative = money out
+    fee_minor: int
+    balance_minor: int | None
+    currency: str
+    description: str  # repaired text (DAT-06)
+    state: str
+
+
+TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
+_MONEY = re.compile(r"^-?\d+(\.\d{1,2})?$")
+
+
+def parse_timestamp(s: str) -> str:
+    """An ISO date-time ('2024-01-31 09:05:00', seconds optional) in the canonical form; ValueError otherwise."""
+    try:
+        return datetime.fromisoformat(s.strip()).strftime(TIMESTAMP_FORMAT)
+    except ValueError:
+        raise ValueError(f"unreadable date-time {s!r}; expected YYYY-MM-DD HH:MM[:SS]") from None
+
+
+def to_minor(s: str) -> int:
+    """A decimal string with at most 2 decimals ('-12.5') as integer cents (-1250); ValueError otherwise."""
+    if not _MONEY.match(s.strip()):
+        raise ValueError(f"unreadable amount {s!r}; expected e.g. -12.34")
+    try:
+        return int(Decimal(s.strip()) * 100)
+    except InvalidOperation:  # pragma: no cover - the pattern already guards this
+        raise ValueError(f"unreadable amount {s!r}") from None
 
 
 def row_hash(values: Iterable[str]) -> str:
@@ -97,3 +138,7 @@ class Importer(ABC):
     @abstractmethod
     def clean(self, data: Mapping[str, str]) -> dict[str, str]:
         """A copy of the raw row with text repaired (DAT-06); the raw row itself is never changed."""
+
+    @abstractmethod
+    def normalise(self, data: Mapping[str, str]) -> Movement:
+        """The raw row as typed fields, text repaired. Raises ValueError for a value it cannot read."""

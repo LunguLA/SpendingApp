@@ -38,9 +38,9 @@ Two rules make rebuilds safe:
 1. `transactions.id` equals `raw_rows.id`, so a transaction keeps its id across rebuilds, and links, tags and later user edits can refer to it. `legacy_id` holds the v0 id that `rules.json` overrides use.
 2. Excluded rows stay in `transactions`. The balance check sums every completed row, including those before the move date. The data check counts exclusions by reason (DAT-08). Pocket moves are transfers between my own accounts, not deleted rows.
 
-### Enrichment tables: planned, not yet created
+### Enrichment tables
 
-These come in `002_enrichment.sql` during steps 4–5, when the code that fills them is ported, so their columns follow the real code instead of a guess:
+These are added when the code that fills them is ported, so their columns follow the real code instead of a guess. `002_enrichment.sql` (step 4) created `links`, `fx_rates`, `conversions` and `classifications`; the trip and tag tables follow in `003` with step 5. Rows that refer to a transaction use `ON DELETE CASCADE`, because `normalise` rewrites `transactions` and every later step runs again after it.
 
 | Table | Step | Contents |
 |---|---|---|

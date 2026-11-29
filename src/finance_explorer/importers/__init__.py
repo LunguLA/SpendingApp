@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from finance_explorer.importers.base import AccountSpec, Importer, ImportFileError, RawRow, repair_text
+from finance_explorer.importers.base import AccountSpec, Importer, ImportFileError, Movement, RawRow, repair_text
 from finance_explorer.importers.revolut import RevolutImporter
 
 IMPORTERS: list[Importer] = [RevolutImporter()]
+
+
+def by_name(name: str) -> Importer:
+    """The importer that wrote ``raw_rows.importer = name``."""
+    for imp in IMPORTERS:
+        if imp.name == name:
+            return imp
+    raise ImportFileError(f"no importer called {name!r} (known: {[i.name for i in IMPORTERS]})")
 
 
 def find_importer(path: Path) -> Importer:
@@ -20,4 +28,14 @@ def find_importer(path: Path) -> Importer:
     return matches[0]
 
 
-__all__ = ["IMPORTERS", "AccountSpec", "ImportFileError", "Importer", "RawRow", "find_importer", "repair_text"]
+__all__ = [
+    "IMPORTERS",
+    "AccountSpec",
+    "ImportFileError",
+    "Importer",
+    "Movement",
+    "RawRow",
+    "by_name",
+    "find_importer",
+    "repair_text",
+]
