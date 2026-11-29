@@ -32,6 +32,14 @@ SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enab
 - `transactions` has one row per raw row, **including excluded ones** (`excluded_reason`, NULL = counted), and `transactions.id = raw_rows.id` so ids survive rebuilds. `legacy_id` is the v0 id used by `rules.json` overrides.
 - Enrichment tables (planned for `002`, see the ADR) are disposable: each step deletes and rewrites only its own rows. User decisions must never live only in derived tables.
 
+## Importers and `finex import`
+
+`finex import <csv> [--data-dir data]` uses `data/ledger.sqlite` (migrated on open) and keeps the file byte for byte as `data/imports/<sha256>.csv` (DAT-03). A file whose sha256 is already in `imports` is skipped whole; otherwise only rows whose `row_key` is new are inserted (DAT-02), and the import is recorded with rows read/added/skipped. All or nothing: an unreadable file, wrong columns or an unknown product/currency writes nothing (`importing.import_file`).
+
+- `importers/base.py`: the `Importer` interface (`detect`, `parse` → `RawRow`s with original strings, `default_accounts`, `account_for`, `clean`), plus `row_hash` and `with_occurrence`. Add a bank by writing an importer and listing it in `importers.IMPORTERS` (DAT-07).
+- `importers/revolut.py` ports v0 `load_csv`. The row hash is computed over the 10 columns in canonical order, so the `row_key` prefix equals the v0 row id (`legacy_id`). Text repair (`repair_text`, DAT-06) happens in `clean`, never in `raw_rows`. Accounts: `EUR/RON Current/Savings` (bank `revolut`) are created on first import.
+- v0 drops exact duplicate rows (an "Exact duplicate" exclusion); the importer keeps them (`:2`, `:3`), so `normalise` must exclude them to match v0.
+
 ## Running the v0 script
 
 Needs only pandas, numpy and the standard library; no network access.
