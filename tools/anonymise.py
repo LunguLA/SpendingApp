@@ -66,8 +66,8 @@ nk = v0.norm_key
 
 # ============================================================== names
 class Names:
-    """Real -> fake names. Tokens map consistently, so 'LUNGU PALOMA' and
-    'Paloma Lungu' become the same two fake words in the same case style."""
+    """Real -> fake names. Tokens map consistently, so 'DOE JANE' and
+    'Jane Doe' become the same two fake words in the same case style."""
 
     def __init__(self, path: Path):
         self.path = path

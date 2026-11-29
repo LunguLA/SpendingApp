@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "finance_explorer"
 description = "A private, local environment for exploring my own finances."
-readme = "CLAUDE.md"
+readme = "README.md"
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [

@@ -39,12 +39,6 @@ def test_finex_executable_help() -> None:
     assert "usage: finex" in res.stdout
 
 
-@pytest.mark.parametrize("argv", [["check"]])
-def test_subcommands_not_implemented(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(argv) == 1
-    assert f"finex {argv[0]}: not implemented yet" in capsys.readouterr().out
-
-
 def test_no_subcommand_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as exc:
         main([])

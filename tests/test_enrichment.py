@@ -283,13 +283,13 @@ def test_tags_from_trips_categories_and_rules(ledger: sqlite3.Connection) -> Non
 
     trip_row, other = (r for (r,) in ledger.execute("SELECT legacy_id FROM ledger WHERE trip IS NOT NULL LIMIT 2"))
     r = rules()
-    r["tags"] = {trip_row: {"remove": ["travel"]}, other: {"add": ["shared-with-eleni", "one-off"]}}
+    r["tags"] = {trip_row: {"remove": ["travel"]}, other: {"add": ["shared", "one-off"]}}
     rebuild(ledger, r, only="tags")
     tags = {(lid, tag, src) for lid, tag, src in ledger.execute(
         "SELECT t.legacy_id, g.tag, g.source FROM tags g JOIN transactions t ON t.id = g.transaction_id"
     )}  # fmt: skip
     assert not any(lid == trip_row and tag == "travel" for lid, tag, _ in tags)
-    assert {(other, "shared-with-eleni", "rule"), (other, "one-off", "rule"), (other, "travel", "trip")} <= tags
+    assert {(other, "shared", "rule"), (other, "one-off", "rule"), (other, "travel", "trip")} <= tags
 
     r["tags"] = {other: ["travel"]}
     with pytest.raises(StepError, match="must look like"):

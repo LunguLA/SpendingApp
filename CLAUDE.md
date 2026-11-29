@@ -4,14 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## State of the repo
 
-This is the start of **Finance explorer**, a local-first personal finance app. Right now it holds only:
+**Finance explorer**, a local-first personal finance app. Milestone M0 (`docs/milestones/M0.md`, one step per branch, v0.2.0) is built: the v0 script is now the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`cli.py`, argparse) has `import`, `rebuild`, `check` and `report`. User docs are in `README.md`, the history in `CHANGELOG.md`.
 
-- `legacy/spending_report.py` — the v0 prototype: one script that turns a combined Revolut EUR + RON CSV export into a self-contained offline `report.html` (interactive charts, in-report labelling) and a cleaned `ledger.csv`.
-- `legacy/rules.json` — the knowledge base the script reads (see below). Nothing person- or merchant-specific is hard-coded in the script.
-- `data/ledger.csv` — real ledger output. **Real bank data: never commit, copy into code/tests, or send anywhere.**
-- `docs/Finance explorer — requirements.docx` — the requirements (source of truth during design). When coding starts it is to be exported to `docs/requirements.md`, and from then on that copy is read and updated in the repo.
-
-Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script into the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`src/finance_explorer/cli.py`, argparse) has subcommands `import`, `rebuild`, `report` (working) and `check` (not yet). Never modify `legacy/`: it is the reference implementation that parity tests compare against.
+- `legacy/spending_report.py` is the v0 prototype and the reference implementation that the parity tests compare against. **Never modify `legacy/`.** Its report template hard-codes the flatmate's real first name; the packaged copy in `report/assets/` uses `__FLATMATE__` instead.
+- `legacy/rules.json` is the real rules file and the default `--rules`. It contains personal data and is git-ignored.
+- `data/` holds the real exports, `ledger.sqlite`, `imports/` and `anon_review/`. **Real bank data: never commit it, copy it into code or tests, or send it anywhere.**
+- `docs/requirements.md` is the requirements' source of truth: read and update it, with statuses and the change log. The Word document it was exported from is no longer updated.
+- `tests/test_repo_privacy.py` scans the repository against a private deny-list outside it (`~/.finance_explorer/denylist.txt` or `FINEX_DENYLIST`; `!path` lines accept known files). Never write a real person's name into a committed file, even as an example.
 
 ## Commands
 

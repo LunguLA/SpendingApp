@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,11 +19,6 @@ from finance_explorer.importing import LEDGER_FILE, import_file
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_RULES = Path("legacy/rules.json")  # where v0 keeps it; private, git-ignored
 DEFAULT_REPORT = Path("report.html")
-
-
-def _not_implemented(args: argparse.Namespace) -> int:
-    print(f"finex {args.command}: not implemented yet")
-    return 1
 
 
 def _import(args: argparse.Namespace) -> int:
@@ -88,25 +84,51 @@ def _read_rules(command: str, path: Path) -> dict[str, object] | None:
     return rules
 
 
+def _open_built(command: str, data_dir: Path) -> sqlite3.Connection | None:
+    """The ledger, read-only, if it exists and has been rebuilt with the current schema."""
+    ledger = data_dir / LEDGER_FILE
+    if not ledger.is_file():
+        print(f"finex {command}: no ledger at {ledger}; run finex import and finex rebuild first", file=sys.stderr)
+        return None
+    conn = connect(ledger, read_only=True)
+    if pending(conn):
+        print(f"finex {command}: the ledger is not up to date; run finex rebuild first", file=sys.stderr)
+    elif conn.execute("SELECT count(*) FROM classifications").fetchone()[0] == 0:
+        print(f"finex {command}: nothing has been rebuilt yet; run finex rebuild first", file=sys.stderr)
+    else:
+        return conn
+    conn.close()
+    return None
+
+
+def _check(args: argparse.Namespace) -> int:
+    from finance_explorer.analytics.check import data_check
+
+    rules = _read_rules("check", args.rules)
+    if rules is None:
+        return 1
+    conn = _open_built("check", args.data_dir)
+    if conn is None:
+        return 1
+    try:
+        lines, ok = data_check(conn, rules)
+    finally:
+        conn.close()
+    print("\n".join(lines))
+    return 0 if ok else 1
+
+
 def _report(args: argparse.Namespace) -> int:
     from finance_explorer.report import clean, render
 
-    ledger = args.data_dir / LEDGER_FILE
     out: Path = args.out
-    if not ledger.is_file():
-        print(f"finex report: no ledger at {ledger}; run finex import and finex rebuild first", file=sys.stderr)
-        return 1
     rules = _read_rules("report", args.rules)
     if rules is None:
         return 1
-    conn = connect(ledger, read_only=True)  # the report never writes to the ledger
+    conn = _open_built("report", args.data_dir)  # read-only: the report never writes to the ledger
+    if conn is None:
+        return 1
     try:
-        if pending(conn):
-            print("finex report: the ledger is not up to date; run finex rebuild first", file=sys.stderr)
-            return 1
-        if conn.execute("SELECT count(*) FROM classifications").fetchone()[0] == 0:
-            print("finex report: nothing has been rebuilt yet; run finex rebuild first", file=sys.stderr)
-            return 1
         data = report_data(conn, rules)
     finally:
         conn.close()
@@ -149,7 +171,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=_report)
 
     p = sub.add_parser("check", parents=[common], help="print the data-check report (DAT-08)")
-    p.set_defaults(func=_not_implemented)
+    p.add_argument("--rules", type=Path, default=DEFAULT_RULES, help=f"the rules file (default: {DEFAULT_RULES})")
+    p.set_defaults(func=_check)
 
     return parser
 
