@@ -24,6 +24,14 @@ Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script 
 
 The M0 gate is `ruff check .`, `mypy src` and `pytest` all green.
 
+## Ledger database (ADR-001)
+
+SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enables foreign keys; `migrate(conn)` applies `src/finance_explorer/db/migrations/NNN_name.sql` in order, each once and atomically, recorded with a checksum in `schema_version`. Never edit an applied migration: add the next number. Migration files contain no BEGIN/COMMIT (the runner wraps them). Tables are `STRICT`; bank money is integer cents (`*_minor`), calculated EUR values are REAL.
+
+- `raw_rows` keeps each original row as a JSON object; `row_key` = row hash + `:` + occurrence in its file.
+- `transactions` has one row per raw row, **including excluded ones** (`excluded_reason`, NULL = counted), and `transactions.id = raw_rows.id` so ids survive rebuilds. `legacy_id` is the v0 id used by `rules.json` overrides.
+- Enrichment tables (planned for `002`, see the ADR) are disposable: each step deletes and rewrites only its own rows. User decisions must never live only in derived tables.
+
 ## Running the v0 script
 
 Needs only pandas, numpy and the standard library; no network access.
@@ -56,7 +64,7 @@ Top-level keys: `client`, `categories`, `periods` (life periods with home city),
 ## Requirements and design rules for the rewrite
 
 - Requirement IDs (`DAT-`, `ENR-`, `LNS-`, `ANA-`, `UI-`, `PRT-`, `NFR-` + number) are permanent; reference them in code, tests and commits. Dropped items become Deferred, never deleted or renumbered. New ideas go to the Idea inbox, not straight into the build.
-- *How* something is built (libraries, schema, trade-offs) goes into short decision records (ADRs) in the repo, not into the requirements. Open: frontend React vs Svelte (ADR-001 before M1), app/package name, FX reference rate.
+- *How* something is built (libraries, schema, trade-offs) goes into short decision records (ADRs) in the repo, not into the requirements. ADRs live in `docs/adr/ADR-NNN-*.md` (ADR-001: SQLite with plain SQL migrations). Open: frontend React vs Svelte (next free ADR, before M1), FX reference rate.
 - Use the glossary terms from the requirements consistently in code and UI: Account, Transaction, Transfer, Category (exactly one per transaction), Tag (many), Life period, Segment, Trip, Scope, Lens, Rule, Override, Enrichment step, Metric.
 - Principles: local-first, nothing leaves the machine; every number traceable to its transactions; every analysis works under any lens; grow by adding (importers, enrichment steps, metrics, screens plug in without changing others); the user decides labels and corrections are remembered; money is accounts and movements (exchanges/own-account moves are transfers, never income or spending).
 - Real data stays out of the repository (`data/` git-ignored); development and tests use an anonymised sample.

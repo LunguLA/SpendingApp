@@ -31,7 +31,7 @@ version = { attr = "finance_explorer.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-finance_explorer = ["py.typed"]
+finance_explorer = ["py.typed", "db/migrations/*.sql"]
 
 [tool.ruff]
 target-version = "py311"
