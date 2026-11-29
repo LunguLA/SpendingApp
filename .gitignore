@@ -3,6 +3,7 @@ data/
 legacy/rules.json
 report.html
 ledger.csv
+docs/milestones
 
 # Python
 __pycache__/
@@ -15,3 +16,4 @@ build/
 dist/
 .ruff_cache/
 CLAUDE.md
+docs\Finance Explorer — under the hood.docx

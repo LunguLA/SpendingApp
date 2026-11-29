@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 — 2026-11-29
+
+### Fixed
+- Dates with a single-digit hour, as Revolut writes them (`2023-05-31 3:13:04`), were rejected by `finex rebuild`. They are read now; day-first dates from an Excel re-save are still rejected.
+
 ## v0.2.0 — 2026-11-29 — M0 Foundation
 
 The v0 script becomes the `finance_explorer` package with a local SQLite ledger. Every number is unchanged: on the anonymised fixture and on the real data, the report data and `report.html` equal v0's (all-time spending €64,809 for the v0 data).

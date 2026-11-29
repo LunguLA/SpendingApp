@@ -64,12 +64,24 @@ TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 _MONEY = re.compile(r"^-?\d+(\.\d{1,2})?$")
 
 
+_TIMESTAMP = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$")
+
+
 def parse_timestamp(s: str) -> str:
-    """An ISO date-time ('2024-01-31 09:05:00', seconds optional) in the canonical form; ValueError otherwise."""
+    """A date-time in the canonical form 'YYYY-MM-DD HH:MM:SS'; ValueError otherwise.
+
+    Accepts what Revolut writes: year first, the hour with or without a leading zero
+    ('2023-05-31 3:13:04'), seconds optional. Day-first dates ('31-05-23 3:13', an Excel
+    re-save) are rejected: the order would have to be guessed.
+    """
+    m = _TIMESTAMP.match(s.strip())
     try:
-        return datetime.fromisoformat(s.strip()).strftime(TIMESTAMP_FORMAT)
+        if m is None:
+            raise ValueError
+        y, mo, d, h, mi, sec = (int(g) if g else 0 for g in m.groups())
+        return datetime(y, mo, d, h, mi, sec).strftime(TIMESTAMP_FORMAT)
     except ValueError:
-        raise ValueError(f"unreadable date-time {s!r}; expected YYYY-MM-DD HH:MM[:SS]") from None
+        raise ValueError(f"unreadable date-time {s!r}; expected YYYY-MM-DD H:MM[:SS]") from None
 
 
 def to_minor(s: str) -> int:

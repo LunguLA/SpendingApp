@@ -231,3 +231,26 @@ def test_finex_import_reports_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
     other = write_csv(tmp_path / "other.csv", ["Date"], [["x"]])
     assert main(["import", str(other), "--data-dir", str(tmp_path)]) == 1
     assert "no importer recognises" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("text", "canonical"),
+    [
+        ("2023-05-31 3:13:04", "2023-05-31 03:13:04"),  # Revolut writes single-digit hours
+        ("2023-05-31 03:13:04", "2023-05-31 03:13:04"),
+        ("2023-05-31 13:13", "2023-05-31 13:13:00"),
+        ("2023-05-31T00:00:59", "2023-05-31 00:00:59"),
+    ],
+)
+def test_timestamps_revolut_writes(text: str, canonical: str) -> None:
+    from finance_explorer.importers.base import parse_timestamp
+
+    assert parse_timestamp(text) == canonical
+
+
+@pytest.mark.parametrize("text", ["31-05-23 3:13", "2023-13-01 10:00", "2023-05-31 25:00", "2023-05-31", ""])
+def test_unreadable_timestamps_are_rejected(text: str) -> None:
+    from finance_explorer.importers.base import parse_timestamp
+
+    with pytest.raises(ValueError, match="unreadable date-time"):
+        parse_timestamp(text)
