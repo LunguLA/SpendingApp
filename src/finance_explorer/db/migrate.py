@@ -74,14 +74,26 @@ def load_migrations(source: Traversable | Path | None = None) -> list[Migration]
     return found
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
-    """Open the ledger with foreign keys enforced. Does not migrate."""
+def connect(path: str | Path, read_only: bool = False) -> sqlite3.Connection:
+    """Open the ledger with foreign keys enforced. Does not migrate.
+
+    ``read_only=True`` opens an existing file so that SQLite refuses any write (used by analytics).
+    """
     if sqlite3.sqlite_version_info < MIN_SQLITE:
         need = ".".join(map(str, MIN_SQLITE))
         raise MigrationError(f"SQLite {sqlite3.sqlite_version} is too old; {need} or newer is needed")
-    conn = sqlite3.connect(path)
+    uri = f"{Path(path).resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True) if read_only else sqlite3.connect(path)
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def pending(conn: sqlite3.Connection, migrations: Sequence[Migration] | None = None) -> list[int]:
+    """Versions not yet applied to this database (without changing it)."""
+    known = load_migrations() if migrations is None else list(migrations)
+    has_table = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'").fetchone()
+    applied = set(_applied(conn)) if has_table else set()
+    return [m.version for m in known if m.version not in applied]
 
 
 def _applied(conn: sqlite3.Connection) -> dict[int, tuple[str, str]]:

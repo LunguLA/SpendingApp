@@ -31,7 +31,7 @@ version = { attr = "finance_explorer.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-finance_explorer = ["py.typed", "db/migrations/*.sql"]
+finance_explorer = ["py.typed", "db/migrations/*.sql", "report/assets/*"]
 
 [tool.ruff]
 target-version = "py311"
@@ -43,7 +43,17 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 # Category names use an en dash on purpose ("Housing – rent"); see CLAUDE.md
 allowed-confusables = ["–"]
 
+[tool.ruff.lint.per-file-ignores]
+# v0's analysis kept statement for statement (see the mypy override below)
+"src/finance_explorer/analytics/views.py" = ["E501", "F841", "RUF046"]
+
 [tool.mypy]
 python_version = "3.11"
 files = ["src"]
 strict = true
+
+[[tool.mypy.overrides]]
+# v0's analysis, ported statement for statement (M0 step 6) so the numbers stay identical; its untyped
+# pandas code would need rewriting to type-check. It is replaced metric by metric in M1.
+module = "finance_explorer.analytics.views"
+ignore_errors = true

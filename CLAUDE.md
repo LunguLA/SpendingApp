@@ -11,7 +11,7 @@ This is the start of **Finance explorer**, a local-first personal finance app. R
 - `data/ledger.csv` — real ledger output. **Real bank data: never commit, copy into code/tests, or send anywhere.**
 - `docs/Finance explorer — requirements.docx` — the requirements (source of truth during design). When coding starts it is to be exported to `docs/requirements.md`, and from then on that copy is read and updated in the repo.
 
-Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script into the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`src/finance_explorer/cli.py`, argparse) has subcommands `import`, `rebuild` (working), `report`, `check` (not yet). Never modify `legacy/`: it is the reference implementation that parity tests compare against.
+Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script into the typed package `finance_explorer` (`src/finance_explorer/`, Python ≥ 3.11) with a local SQLite ledger that reproduces the v0 numbers exactly. The `finex` CLI (`src/finance_explorer/cli.py`, argparse) has subcommands `import`, `rebuild`, `report` (working) and `check` (not yet). Never modify `legacy/`: it is the reference implementation that parity tests compare against.
 
 ## Commands
 
@@ -22,7 +22,7 @@ Milestone M0 (`docs/milestones/M0.md`, one step per branch) turns the v0 script 
     ruff check .                         # lint (config in pyproject.toml; legacy/ excluded)
     mypy src                             # strict type check
 
-The M0 gate is `ruff check .`, `mypy src` and `pytest` all green.
+The M0 gate is `ruff check .`, `mypy src` and `pytest` all green. One exemption: `analytics/views.py` is v0's analysis copied statement for statement, so `pyproject.toml` exempts it from mypy errors and three ruff rules until M1 rewrites it; don't "clean it up" in M0, because that risks changing numbers.
 
 ## Ledger database (ADR-001)
 
@@ -52,6 +52,16 @@ SQLite, one file, via stdlib `sqlite3`. `finance_explorer.db.connect(path)` enab
 - Matching steps never rewrite `classifications`. The `ledger` view (migration `003`) combines them: a housing link → `housing_contribution` / `Housing – rent`, a reimbursement link → `reimbursement_matched` with the covered expense's category, any other `reimbursement` → `settlement`; plus `reimbursed_eur`, `cost_eur`, `net_cost_eur`, period, trip and `matched_to`. Read the final ledger from this view, not from `classifications`.
 
 Parity (`tests/test_parity.py`, helper `tests/legacy_reference.py`): runs the unmodified v0 `build()` and snapshots its rows when it calls `housing_contributions` (labels after classification) and its final `ledger_df`, trips and recurring list. Every counted row must equal both exactly (sums of several reimbursements within 1e-9), on the fixture and with synthetic overrides (forced matches, trip renames). The same comparison on the real data (local only) also gives 0 differences.
+
+## Analytics and `finex report`
+
+`finex report [--rules legacy/rules.json] [--out report.html] [--data-dir data]` opens the ledger **read-only** (`connect(path, read_only=True)`; it refuses an outdated or never-rebuilt ledger) and writes the v0 report.
+
+- `analytics/frame.py` rebuilds v0's pandas frames from the DB, with v0's column names (`ledger_frame`, `pairs_frame`, `trips_frame`, `recurring_list`). `reimbursed_eur` is summed link by link in write order (housing, then reimbursements), so floats match v0 bit for bit; `description`/`context` follow v0 `build_descriptions`.
+- `analytics/views.py` is v0 `analyse` and its `*_view` functions. It has two changes: daily spending excludes rows tagged `one-off` (not the `excluded_from_daily_spending` list), and recurring payments come from the `recurring` table. `analytics.report_data` adds v0's data checks, crypto before the move, and the ledger table.
+- `report/` is v0 `render` + `clean`, with the template copied to `report/assets/`. The template used to name the flatmate; it now says `__FLATMATE__`, which `flatmate_name(rules)` fills in from `housing_contribution.person`. Never put a real name into committed files.
+
+Golden test: `tests/golden/expected.json` is v0's report data for the fixture, written once by `tests/golden/make_expected.py` from the unmodified v0, with the stamp `generated` = `2000-01-01 00:00`. **Never regenerate it to make a test pass.** `tests/test_golden.py` computes the same data from the new pipeline (import → rebuild → `report_data`) and requires it to be equal. It also requires `report.html` to be byte-identical to v0's `render` (apart from the flatmate name). On the real data (checked locally) the snapshot has 0 differences, all-time spending is €64,808.87 and the HTML is identical.
 
 ## Running the v0 script
 

@@ -1,0 +1,70 @@
+
+<header class="top"><div class="topin"><h1>Spending report</h1><nav>
+<a href="#overview">Overview</a><a href="#income">Income</a><a href="#fx">Exchange rate</a><a href="#spending">Spending</a><a href="#housing">Housing</a>
+<a href="#periods">Periods & trips</a><a href="#behaviour">Behaviour</a><a href="#recurring">Recurring</a><a href="#friends">Friends</a>
+<a href="#oneoffs">One-offs</a><a href="#label">To label</a><a href="#ledger">Ledger</a></nav>
+<button id="dl" title="Download rules.json with your edits">Download rules</button></div></header>
+<main>
+<div class="banner" id="banner"><span><b id="nedits">0</b> edits saved in this browser. Download them as <code>rules.json</code>, put it next to the script and run it again to update every total.</span>
+<button class="primary" id="dl2">Download rules.json</button><button id="clr">Discard edits</button></div>
+
+<section id="overview"><h2>Overview</h2><p class="lead" id="ov-lead"></p>
+<div class="grid tiles" id="ov-tiles"></div>
+<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Money in from family vs net spending, by month</h3><p class="sub">EUR. Family money converted at the rate you actually got.</p><div id="ov-chart"></div></div>
+<div class="card" id="ov-checks"></div></div></section>
+
+<section id="income"><h2>Income & family support</h2><p class="lead">Almost all money comes from Mom and Dad in RON and is converted to EUR. Scholarships, CAF aid and compensation are listed separately.</p>
+<div class="grid tiles" id="inc-tiles"></div>
+<div class="card" style="margin-top:14px"><h3>Family support per month, Mom vs Dad</h3><p class="sub">EUR at the realised rate.</p><div id="inc-month"></div></div>
+<div class="grid g2" style="margin-top:14px">
+<div class="card"><h3>By year</h3><p class="sub">RON as sent, EUR as converted.</p><div id="inc-year"></div></div>
+<div class="card"><h3>Which days of the month transfers arrive</h3><p class="sub">Number of transfers by day of month.</p><div id="inc-dom"></div></div>
+<div class="card"><h3>How long money waits in RON</h3><p class="sub">Time from a transfer arriving to the next RON→EUR exchange.</p><div id="inc-wait"></div></div>
+<div class="card"><h3>Other income</h3><p class="sub" id="inc-oth-note"></p><div id="inc-other"></div></div></div></section>
+
+<section id="fx"><h2>Exchange-rate impact</h2><p class="lead">Every RON→EUR exchange, at the rate you actually got. A higher rate means more RON for each euro, so you receive fewer euros.</p>
+<div class="grid tiles" id="fx-tiles"></div>
+<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Your exchange rate over time</h3><p class="sub">RON per €1, one point per exchange.</p><div id="fx-rate"></div></div>
+<div class="card"><h3>Gain or loss vs your first rate</h3><p class="sub">Running total of the euros gained or lost compared with converting at the first rate.</p><div id="fx-gain"></div></div>
+<div class="card"><h3>Best and worst exchanges</h3><div id="fx-bw"></div></div></div></section>
+
+<section id="spending"><h2>Spending by category</h2><p class="lead">Net spending: refunds, friends' reimbursements and the flatmate's rent contributions are subtracted, line by line. Deposits and crypto are kept out.</p>
+<div class="card"><h3>Day-to-day net spending per month</h3><p class="sub">The 7 largest categories; the rest are grouped as “Other categories”. Education (tuition, study fees) is one-off and only counted in all-time totals.</p><div id="sp-month"></div></div>
+<div class="card" style="margin-top:14px"><h3>All categories, all time</h3><p class="sub">Paid − reimbursed (refunds, friends, __FLATMATE__'s rent share) = net. One-off categories count here but not in monthly figures.</p><div id="sp-cats"></div></div><div class="card" style="margin-top:14px" id="sp-crypto"></div></section>
+
+<section id="housing"><h2>Housing</h2><p class="lead">Rent by landlord. In Enschede (2022–2024) the flatmate's payments are shown as their own lines, and your share is calculated in the open.</p>
+<div class="grid tiles" id="ho-tiles"></div>
+<div class="card" style="margin-top:14px"><h3>Rent payments and your share</h3><p class="sub" id="ho-rule"></p><div id="ho-rent"></div></div>
+<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Utilities, taxes and other housing costs</h3><p class="sub">Net of refunds (e.g. energy settlements).</p><div id="ho-util"></div></div>
+<div class="card"><h3>Deposits & booking fees</h3><p class="sub">Kept out of monthly spending. Deposits paid as part of a first rent payment can't be separated, so only the refund shows.</p><div id="ho-dep"></div></div></div></section>
+
+<section id="periods"><h2>Life periods & trips</h2><p class="lead">What a typical month cost in each place, and every trip found in the data.</p>
+<div class="grid g2"><div class="card"><h3>Net spending per month, by life period</h3><p class="sub">Blue = living there; yellow = between homes.</p><div id="pe-bars"></div></div></div>
+<div class="grid g3" style="margin-top:14px" id="pe-cards"></div>
+<div class="card" style="margin-top:14px"><h3><span id="tr-count"></span> trips</h3><p class="sub">Found from where payments happened (merchant location, currency) away from home. Rename a trip by typing in its name; open its payments in the ledger.</p><div id="tr-table"></div></div></section>
+
+<section id="behaviour"><h2>Behaviour</h2><p class="lead">Patterns in discretionary spending, which excludes rent, bills, tuition and subscriptions. A first version — say what to add or drop.</p>
+<div class="grid g2"><div class="card"><h3>When you spend: hour of day</h3><p class="sub" id="be-night"></p><div id="be-hour"></div></div>
+<div class="card"><h3>Weekday vs weekend</h3><p class="sub">Average discretionary spending per calendar day.</p><div id="be-week"></div></div></div>
+<div class="grid tiles" style="margin-top:14px" id="be-after"></div>
+<div class="grid g2" style="margin-top:14px"><div class="card"><h3>How long money lasts</h3><p class="sub" id="be-runway-note"></p><div id="be-runway"></div></div>
+<div class="card"><h3>Habits per month</h3><p class="sub" id="be-habit-tot"></p><div id="be-habits"></div></div></div></section>
+
+<section id="recurring"><h2>Subscriptions & recurring payments</h2><p class="lead" id="re-note"></p><div class="card"><div id="re-table"></div></div></section>
+
+<section id="friends"><h2>Friends & reimbursements</h2><p class="lead">When a friend sends money, it's subtracted from the payment it most likely covers: up to 30 days earlier, preferring the same day or trip and the closest amount. Anything that doesn't fit stays as a settlement.</p>
+<div class="card"><h3>Money with each person</h3><div id="fr-table"></div></div>
+<div class="card" style="margin-top:14px"><h3>Each reimbursement and what it was netted against</h3><p class="sub">Change a match here; it applies the next time you run the script.</p><div id="fr-matches"></div></div></section>
+
+<section id="oneoffs"><h2>Large one-off payments</h2><p class="lead">Every payment of €150 or more, apart from rent and tuition.</p><div class="card"><div id="oo-table"></div></div></section>
+
+<section id="label"><h2>To label</h2><p class="lead">Payments the app couldn't place with confidence. Your choices are saved in this browser and exported with “Download rules”.</p>
+<div class="card"><h3><span id="lb-un-count"></span> unrecognised merchants</h3><p class="sub">Choose a category, or accept the suggestion. <button id="lb-acceptall">Accept all suggestions</button></p><div id="lb-un"></div></div>
+<div class="card" style="margin-top:14px"><h3>Unidentified Revolut users</h3><p class="sub">The export hides these names. Type who it was and their role.</p><div id="lb-id"></div></div></section>
+
+<section id="ledger"><h2>Ledger</h2><p class="lead">Every transaction analysed, newest first, with a plain-English description and context. Click “edit” to change a category for one payment or for the whole merchant.</p>
+<div class="controls"><input id="lg-q" placeholder="Search merchant, description, trip, date…" style="width:300px"><select id="lg-cat"></select><select id="lg-flow"></select>
+<select id="lg-cur"><option value="">EUR & RON</option><option>EUR</option><option>RON</option></select><span id="lg-sum" class="small muted"></span></div>
+<div class="card" id="lg-table"></div><div class="pager" id="lg-pager"></div>
+<p class="note">Money totals use the date a payment settled. Trips, time of day and life periods use the moment you paid. RON is converted at the rate of your nearest real exchange.</p></section>
+</main>

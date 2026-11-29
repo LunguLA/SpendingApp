@@ -9,13 +9,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from finance_explorer import __version__
-from finance_explorer.db import MigrationError, connect, migrate
+from finance_explorer.analytics import report_data
+from finance_explorer.db import MigrationError, connect, migrate, pending
 from finance_explorer.enrichment import STEPS, StepError, rebuild
 from finance_explorer.importers import ImportFileError
 from finance_explorer.importing import LEDGER_FILE, import_file
 
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_RULES = Path("legacy/rules.json")  # where v0 keeps it; private, git-ignored
+DEFAULT_REPORT = Path("report.html")
 
 
 def _not_implemented(args: argparse.Namespace) -> int:
@@ -59,10 +61,8 @@ def _rebuild(args: argparse.Namespace) -> int:
     if not ledger.is_file():
         print(f"finex rebuild: no ledger at {ledger}; run finex import first", file=sys.stderr)
         return 1
-    try:
-        rules = json.loads(rules_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        print(f"finex rebuild: cannot read rules {rules_path}: {exc}", file=sys.stderr)
+    rules = _read_rules("rebuild", rules_path)
+    if rules is None:
         return 1
     try:
         conn = connect(ledger)
@@ -76,6 +76,43 @@ def _rebuild(args: argparse.Namespace) -> int:
         return 1
     for run in runs:
         print(f"{run.name}: {run.summary}")
+    return 0
+
+
+def _read_rules(command: str, path: Path) -> dict[str, object] | None:
+    try:
+        rules: dict[str, object] = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"finex {command}: cannot read rules {path}: {exc}", file=sys.stderr)
+        return None
+    return rules
+
+
+def _report(args: argparse.Namespace) -> int:
+    from finance_explorer.report import clean, render
+
+    ledger = args.data_dir / LEDGER_FILE
+    out: Path = args.out
+    if not ledger.is_file():
+        print(f"finex report: no ledger at {ledger}; run finex import and finex rebuild first", file=sys.stderr)
+        return 1
+    rules = _read_rules("report", args.rules)
+    if rules is None:
+        return 1
+    conn = connect(ledger, read_only=True)  # the report never writes to the ledger
+    try:
+        if pending(conn):
+            print("finex report: the ledger is not up to date; run finex rebuild first", file=sys.stderr)
+            return 1
+        if conn.execute("SELECT count(*) FROM classifications").fetchone()[0] == 0:
+            print("finex report: nothing has been rebuilt yet; run finex rebuild first", file=sys.stderr)
+            return 1
+        data = report_data(conn, rules)
+    finally:
+        conn.close()
+    out.write_text(render(clean(data), rules), encoding="utf-8")
+    c = data["checks"]
+    print(f"Wrote {out}: {c['kept_rows']} transactions, {data['overview']['spending_eur']} EUR spending all time")
     return 0
 
 
@@ -107,7 +144,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=_rebuild)
 
     p = sub.add_parser("report", parents=[common], help="write the HTML report from the ledger")
-    p.set_defaults(func=_not_implemented)
+    p.add_argument("--rules", type=Path, default=DEFAULT_RULES, help=f"the rules file (default: {DEFAULT_RULES})")
+    p.add_argument("--out", type=Path, default=DEFAULT_REPORT, help=f"where to write it (default: {DEFAULT_REPORT})")
+    p.set_defaults(func=_report)
 
     p = sub.add_parser("check", parents=[common], help="print the data-check report (DAT-08)")
     p.set_defaults(func=_not_implemented)
